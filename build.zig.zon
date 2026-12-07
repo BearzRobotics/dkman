@@ -13,8 +13,8 @@
             .hash = "gtroff-0.6.1-7kuxtSE-BADwsrSmHzLVmaYOUb71y5A3RWX7v5tLpN1m",
         },
         .regex = .{
-            .url = "https://github.com/BearzRobotics/regex-zig/archive/refs/tags/v0.5.0.tar.gz",
-            .hash = "regex-0.5.0-bWvIn-iTDQB4yIxn5bTqbGAhXV7I7hfW0G6dzLI8rVSp",
+            .url = "https://github.com/BearzRobotics/regex-zig/archive/refs/tags/v0.6.0.tar.gz",
+            .hash = "regex-0.6.0-bWvIn1afDQB_9l-OCij3zCzvflDDkZZYp_yL6MPFB9cy",
         },
         .util_core = .{
             .url = "https://github.com/BearzRobotics/util-core/archive/refs/tags/v0.3.0.tar.gz",
