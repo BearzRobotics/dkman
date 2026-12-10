@@ -1,7 +1,7 @@
 .{
     .name = .dkman,
     .fingerprint = 0xd0541858ce33b795,
-    .version = "0.7.3",
+    .version = "0.7.4",
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .md = .{
@@ -17,8 +17,8 @@
             .hash = "regex-0.8.0-bWvInxW8DQAPW-TILxA0jn0bvPnO6ppv8KdwhaNBMs5r",
         },
         .util_core = .{
-            .url = "https://github.com/BearzRobotics/util-core/archive/refs/tags/v0.5.0.tar.gz",
-            .hash = "util_core-0.5.0-yZFABKgYRwApoER94_YlnZJF2mmpiZAMcq1mlk4R_k_w",
+            .url = "https://github.com/BearzRobotics/util-core/archive/refs/tags/v0.6.0.tar.gz",
+            .hash = "util_core-0.6.0-yZFABO0NSABKlTg827wY1ukuVyn4KGUmbbXJu7Huz7Mf",
         },
     },
     .paths = .{ "build.zig", "build.zig.zon", "src", "ai", "docs", "tools", "completions", "test", "LICENSE", "README.md" },
