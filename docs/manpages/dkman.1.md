@@ -73,9 +73,9 @@ and a leading section operand (`dkman 3 printf`) select a section.
   Each word is a regular expression (`-r`, the default). A word that is not a
   valid expression is searched for as text.
 
-`-l` (as `whatis` or `apropos`)
-: Do not cut lines to the width. Only the short form exists: dkman has no
-  `--long` option. Under the plain `dkman` name, `-l` is `--local-file`.
+`-l`, `--long` (as `whatis` or `apropos`)
+: Do not cut lines to the width. Under the plain `dkman` name, `-l` is
+  `--local-file` and `--long` is not an option.
 
 `-r`, `--regex`, `--wildcard`, `--exact`
 : How `-f` and `-k` compare words. `--regex`: a regular expression, found
@@ -172,9 +172,9 @@ and a leading section operand (`dkman 3 printf`) select a section.
 : Print the version.
 
 `-h`, `--help`, `-?`, `--usage`
-: Print usage to standard error and exit with 1. This is unlike most programs
-  (help on standard output, status 0); redirect with `2>&1` to page it:
-  `dkman -h 2>&1 | less`. Usage errors print the same text.
+: Print usage to standard output and exit with 0. A usage error prints one
+  line on standard error (`dkman: unknown option -W`) and
+  `Try 'dkman --help'.`, and exits with 1.
 
 `--nj`
 : Do not justify: leave the right margin ragged.
@@ -278,7 +278,7 @@ use `-P`, `MANPAGER` or `PAGER` (for example `-P less`).
 Started as `man`, `whatis`, `apropos`, `manpath` or `mandb`, dkman acts as the
 man-db command of that name: `whatis` is `-f`, `apropos` is `-k`, `manpath` is
 `-w` without a name, `mandb` is `--update-index`. In `whatis` and `apropos`,
-`-w` is `--wildcard`, `-e` is `--exact`, `-r` is `--regex`, `-l` keeps lines uncut (there is no `--long`).
+`-w` is `--wildcard`, `-e` is `--exact`, `-r` is `--regex`, `-l` (`--long`) keeps lines uncut.
 `mandb` and `manpath` accept and ignore man-db's other options, except `-q`
 (`--quiet`: `mandb` prints nothing), `-V` and `-h`. `-V` and `-h`
 work in all of them. `zig build -Dinstall-as-man` installs the commands.
@@ -309,7 +309,7 @@ the configuration file, which replaces the built-in order.
 
 # EXIT STATUS
 
-0 on success, 1 for a usage error (including `-h`, `--usage`, a missing
+0 on success (including `-h`, `--help` and `--usage`), 1 for a usage error (a missing
 operand, an unknown option, a bad `--width`, a `--fetch-docs` without a set
 name, and `-t`/`-T`), 2 if a page could not be read, the index could not be
 written (`--update-index`: `cannot write the page index to ...`), `-b` is run
@@ -441,8 +441,11 @@ HTML to standard output and never starts a pager. A closed pipe
 : Neither the system cache nor the user's cache directory is writable. Exit 2.
   Set `XDG_CACHE_HOME` to a writable directory.
 
-`dkman: -b needs a terminal; use dkman -k WORD instead`
+`dkman: -b needs a terminal on standard input and output; run it in an interactive terminal (without one, search with dkman -k REGEX)`
 : `-b` has no terminal on standard input or output. Exit 2.
+
+`dkman: unknown option OPTION`, then `Try 'dkman --help'.`
+: OPTION is not an option of dkman. Exit 1.
 
 `dkman: no downloaded documentation set matches SET (see dkman --list-docs)`
 : `--set` named nothing that is installed. Exit 16.

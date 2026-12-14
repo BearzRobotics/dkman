@@ -47,6 +47,20 @@ run foo | grep -q "body of foo"; check "plain output, no markdown markers" $([ "
 run nosuch 2>/dev/null; [ $? -eq 16 ]; check "missing page exits 16" $?
 run -s 3 tgz 2>&1 | grep -q "No manual entry for tgz in section 3"; check "missing in section message" $?
 "$dkman" --bogus 2>/dev/null; [ $? -eq 1 ]; check "usage error exits 1" $?
+[ "$("$dkman" -W 2>&1 >/dev/null)" = "dkman: unknown option -W
+Try 'dkman --help'." ]; check "unknown option: one line and a hint on stderr" $?
+[ -z "$("$dkman" -W 2>/dev/null)" ]; check "unknown option prints nothing on stdout" $?
+for h in -h --help -? --usage; do
+  out=$("$dkman" "$h" 2>"$tmp/err"); rc=$?
+  [ $rc -eq 0 ] && [ ! -s "$tmp/err" ] && printf '%s\n' "$out" | grep -q '^USAGE:'; check "$h: usage on stdout, exit 0" $?
+done
+[ "$("$dkman" --help | awk 'length>80' | wc -l)" -eq 0 ]; check "help fits in 80 columns" $?
+mkdir -p "$tmp/bin"; ln -s "$dkman" "$tmp/bin/whatis"; ln -s "$dkman" "$tmp/bin/apropos"
+"$tmp/bin/whatis" -M "$m" --long foo | grep -q 'foo (3)'; check "whatis --long" $?
+"$tmp/bin/apropos" -M "$m" --long 'posix call' | grep -q 'foo (3p)'; check "apropos --long" $?
+"$dkman" --long 2>&1 | grep -q 'unknown option --long'; check "--long is not a dkman option" $?
+run -b </dev/null 2>&1 | grep -q 'needs a terminal on standard input and output'; check "-b without a terminal says what to do" $?
+run -b </dev/null >/dev/null 2>&1; [ $? -eq 2 ]; check "-b without a terminal exits 2" $?
 "$dkman" -V | grep -q '^dkman [0-9]'; check "--version" $?
 [ "$(run -w)" = "$m" ]; check "-w alone prints the manpath" $?
 

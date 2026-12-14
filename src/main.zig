@@ -22,74 +22,94 @@ const usage =
     \\dkman - find, search and show manual pages and Markdown documents
     \\
     \\USAGE:
-    \\    dkman [OPTIONS] [SECTION] NAME...     show the first page called NAME
-    \\    dkman [OPTIONS] -l FILE...            show files ('-' reads standard input)
-    \\    dkman -f NAME...                      one line per page called NAME (whatis)
-    \\    dkman -k WORD...                      pages matching a word (apropos)
-    \\    dkman -K WORD...                      pages whose text contains the words
-    \\    dkman -b [WORD]                       browse: search box and preview
+    \\    dkman [OPTIONS] [SECTION] NAME...   show the first page called NAME
+    \\    dkman [OPTIONS] -l FILE...          show files ('-' reads standard input)
+    \\    dkman -f NAME...                    one line per page called NAME (whatis)
+    \\    dkman -k WORD...                    pages matching a word (apropos)
+    \\    dkman -K WORD...                    pages whose text contains the words
+    \\    dkman -b [WORD]                     browse: search box and preview
     \\    dkman --list-docs | --fetch-docs SET... | --update-index
     \\
     \\ARGUMENTS:
-    \\    SECTION          optional leading section (3, 3p, n, l, ps, cmd ...): dkman 3 printf
-    \\    NAME             page name; NAME(SECTION) selects a section; a name with a
-    \\                     slash is a file path
+    \\    SECTION          optional leading section (3, 3p, n, l, ps, cmd ...):
+    \\                     dkman 3 printf
+    \\    NAME             page name; NAME(SECTION) selects a section; a name
+    \\                     with a slash is a file path
     \\
     \\SELECTING PAGES:
-    \\    -s, -S LIST      only these sections (colon or comma separated, tried in order;
-    \\                     3 includes 3p)
-    \\    -a, --all        show every matching page (with -k: all words must match)
-    \\    -I, --match-case  page names are case sensitive (default: -i, ignore case)
+    \\    -s, -S LIST      only these sections (colon or comma separated, tried
+    \\                     in order; 3 includes 3p)
+    \\    -a, --all        show every matching page (with -k: all words must
+    \\                     match)
+    \\    -I, --match-case  page names are case sensitive
     \\    -i, --ignore-case  ignore case in page names (the default)
     \\    -e, --extension E  only pages of this extension (the `perl` of 3perl)
-    \\    -M, --manpath P  manual directories (colon separated, semicolon on Windows),
-    \\                     default $MANPATH, else derived from $PATH and manpath.config
-    \\    -L, --locale L   language of the pages (default: LC_ALL, LC_MESSAGES, LANG)
+    \\    -M, --manpath P  manual directories (colon separated, semicolon on
+    \\                     Windows); default $MANPATH, else derived from $PATH
+    \\                     and manpath.config
+    \\    -L, --locale L   language of the pages (default: LC_ALL, LC_MESSAGES,
+    \\                     LANG)
     \\    -l, --local-file show a file (a path, or - for standard input)
-    \\    -w, --where, --path  print the path of the page instead of showing it; alone,
-    \\                     print the manual directories
+    \\    -w, --where, --path  print the path of the page instead of showing it;
+    \\                     alone, print the manual directories
     \\
     \\SEARCHING:
-    \\    -f, --whatis     one-line descriptions of the pages called NAME (default: --exact)
-    \\    -k, --apropos    pages whose name or description matches a WORD (default: --regex)
-    \\    -K, --global-apropos  pages whose text contains every WORD (reads all pages: slow)
-    \\    -r, --regex      with -f/-k: words are regular expressions (POSIX extended)
-    \\    --wildcard       with -f/-k: words are shell wildcards, matching a whole name or word
-    \\    --exact          with -f/-k: words must equal a name or a word of the description
-    \\    -b, --browse     browse pages: search on the left, preview on the right (needs a terminal)
-    \\    --update-index   rebuild the cache of page descriptions read by -f, -k and -b
+    \\    -f, --whatis     one-line descriptions of the pages called NAME
+    \\                     (default: --exact)
+    \\    -k, --apropos    pages whose name or description matches a WORD
+    \\                     (default: --regex)
+    \\    -K, --global-apropos  pages whose text contains every WORD (reads all
+    \\                     pages: slow)
+    \\    -r, --regex      with -f/-k: words are regular expressions (POSIX
+    \\                     extended)
+    \\    --wildcard       with -f/-k: words are shell wildcards, matching a
+    \\                     whole name or word
+    \\    --exact          with -f/-k: words must equal a name or a word of the
+    \\                     description
+    \\    -b, --browse     browse pages: search on the left, preview on the
+    \\                     right (needs a terminal)
+    \\    --update-index   rebuild the cache of page descriptions read by -f, -k
+    \\                     and -b
     \\
     \\OUTPUT:
     \\    -H, --html       write HTML to standard output instead of text
-    \\    -P, --pager CMD  pager command (default: $MANPAGER, $PAGER, then the built-in one;
-    \\                     empty means none)
+    \\    -P, --pager CMD  pager command (default: $MANPAGER, $PAGER, then the
+    \\                     built-in one; empty means none)
     \\    --no-pager       write to standard output
-    \\    --width N        wrap at N columns (default: $MANWIDTH, $COLUMNS, the terminal, 80)
+    \\    --width N        wrap at N columns (default: $MANWIDTH, $COLUMNS, the
+    \\                     terminal, 80)
     \\    --nj             do not justify the text (right margin ragged)
-    \\    -7, --ascii      ASCII characters only (default unless the locale is UTF-8)
+    \\    -7, --ascii      ASCII characters only (default unless the locale is
+    \\                     UTF-8)
     \\    --color          always use ANSI styles
-    \\    --no-color       no ANSI styles (also when not on a terminal or NO_COLOR is set)
+    \\    --no-color       no ANSI styles (also when not on a terminal or
+    \\                     NO_COLOR is set)
     \\
     \\DOCUMENTATION SETS (Microsoft's documentation, downloaded for offline use):
-    \\    --list-docs      list the sets that can be downloaded, and which are installed
-    \\    --fetch-docs SET...  download sets by id, family, topic or version (or `all`)
-    \\    --set LIST       only the downloaded sets named by LIST: an id (powershell-5.1),
-    \\                     a family (powershell), a topic (windows server) or a version (5.1)
-    \\    --docs-dir DIR   where downloaded documentation is kept and searched (default:
-    \\                     per user; or $DKMAN_DOCS), for example a folder on a USB drive
+    \\    --list-docs      list the sets that can be downloaded, and which are
+    \\                     installed
+    \\    --fetch-docs SET...  download sets by id, family, topic or version (or
+    \\                     `all`)
+    \\    --set LIST       only the downloaded sets named by LIST: an id
+    \\                     (powershell-5.1), a family (powershell), a topic
+    \\                     (windows server) or a version (5.1)
+    \\    --docs-dir DIR   where downloaded documentation is kept and searched
+    \\                     (default: per user; or $DKMAN_DOCS), for example a
+    \\                     folder on a USB drive
     \\
     \\GENERAL:
     \\    -V, --version    print the version and exit 0
-    \\    -h, --help, -?, --usage  print this text on standard error and exit 1
+    \\    -h, --help, -?, --usage  print this text on standard output and exit 0
     \\
-    \\Accepted and ignored, for scripts written for man(1): --nh, -E ENC, -C FILE, -m SYS,
-    \\-d, -D, -c, -u. Typeset output (-t, -T) is refused. `--` ends the options. Short
-    \\options combine (-aw) and take values attached or separate (-s3, -s 3). The options
-    \\of MANOPT are read first. Started as whatis, apropos, manpath or mandb, dkman acts
-    \\as that command.
+    \\Accepted and ignored, for scripts written for man(1): --nh, -E ENC, -C FILE,
+    \\-m SYS, -d, -D, -c, -u. Typeset output (-t, -T) is refused. `--` ends the
+    \\options. Short options combine (-aw) and take values attached or separate
+    \\(-s3, -s 3). The options of MANOPT are read first. Started as whatis,
+    \\apropos, manpath or mandb, dkman acts as that command (whatis and apropos
+    \\also take -l, --long: do not cut lines).
     \\
-    \\EXIT STATUS: 0 success, 1 usage error, 2 a page could not be read or the operation
-    \\    failed, 16 no page (or no -f/-k/-K match) found.
+    \\EXIT STATUS: 0 success, 1 usage error, 2 a page could not be read or the
+    \\    operation failed, 16 no page (or no -f/-k/-K match) found.
     \\
     \\EXAMPLES:
     \\    dkman 3 printf          dkman -f printf         dkman -k 'zstd|xz'
@@ -141,7 +161,11 @@ const Config = struct {
     words: []const []const u8 = &.{},
 };
 
-const ParseError = error{ Usage, Unsupported };
+const ParseError = error{ Usage, Help, UnknownOption, Unsupported };
+
+/// The argument parseArgs rejected, for the diagnostic.
+var bad_arg: []const u8 = "";
+var bad_arg_buf: [2]u8 = undefined;
 
 const Opt = enum { no_justify, long_lines, unsupported, match_case, ignore_case, extension, html, regex, wildcard, exact, local, where, whatis, apropos, global, browse, all, sections, manpath, pager, locale, width, color, no_color, no_pager, ascii, update_index, version, help, ignored, list_docs, fetch_docs, doc_set, docs_dir };
 
@@ -222,7 +246,9 @@ fn lookupShort(prog: Prog, c: u8) ?OptSpec {
     return null;
 }
 
-fn lookupLong(name: []const u8) ?OptSpec {
+fn lookupLong(prog: Prog, name: []const u8) ?OptSpec {
+    // whatis(1) and apropos(1) spell -l --long.
+    if ((prog == .whatis or prog == .apropos) and std.mem.eql(u8, name, "long")) return lookupShort(prog, 'l');
     for (option_table) |o| if (o.long.len > 0 and std.mem.eql(u8, o.long, name)) return o;
     return null;
 }
@@ -241,7 +267,7 @@ fn parseArgs(arena: Allocator, args: []const [:0]const u8) (ParseError || Alloca
             for (args[1..]) |a| {
                 if (std.mem.eql(u8, a, "-q") or std.mem.eql(u8, a, "--quiet")) cfg.quiet = true;
                 if (std.mem.eql(u8, a, "-V") or std.mem.eql(u8, a, "--version")) cfg.mode = .version;
-                if (std.mem.eql(u8, a, "-h") or std.mem.eql(u8, a, "--help") or std.mem.eql(u8, a, "-?")) return error.Usage;
+                if (std.mem.eql(u8, a, "-h") or std.mem.eql(u8, a, "--help") or std.mem.eql(u8, a, "-?")) return error.Help;
             }
             return cfg;
         },
@@ -261,7 +287,10 @@ fn parseArgs(arena: Allocator, args: []const [:0]const u8) (ParseError || Alloca
         }
         if (a[1] == '-') {
             const eq = std.mem.findScalar(u8, a, '=');
-            const spec = lookupLong(a[2 .. eq orelse a.len]) orelse return error.Usage;
+            const spec = lookupLong(prog, a[2 .. eq orelse a.len]) orelse {
+                bad_arg = a[0 .. eq orelse a.len];
+                return error.UnknownOption;
+            };
             var value: ?[]const u8 = if (eq) |e| a[e + 1 ..] else null;
             if (spec.value and value == null) {
                 i += 1;
@@ -274,7 +303,10 @@ fn parseArgs(arena: Allocator, args: []const [:0]const u8) (ParseError || Alloca
         // A cluster of short options: `-aw`, `-s3`, `-s 3`.
         var j: usize = 1;
         while (j < a.len) : (j += 1) {
-            const spec = lookupShort(prog, a[j]) orelse return error.Usage;
+            const spec = lookupShort(prog, a[j]) orelse {
+                bad_arg = std.fmt.bufPrint(&bad_arg_buf, "-{c}", .{a[j]}) catch "-?";
+                return error.UnknownOption;
+            };
             if (spec.value) {
                 var value: []const u8 = a[j + 1 ..];
                 if (value.len == 0) {
@@ -328,7 +360,7 @@ fn apply(cfg: *Config, opt: Opt, value: ?[]const u8) (ParseError || Allocator.Er
         .no_color => cfg.color = false,
         .no_pager => cfg.pager = false,
         .ascii => cfg.ascii = true,
-        .help => return error.Usage,
+        .help => return error.Help,
         .ignored => {},
         .long_lines => cfg.long = true,
         .no_justify => cfg.justify = false,
@@ -411,8 +443,17 @@ fn run(init: std.process.Init) !u8 {
     const args = try withManopt(arena, given, init.environ_map.get("MANOPT"));
 
     var cfg = parseArgs(arena, args) catch |err| switch (err) {
+        // Explicit help is not an error: standard output, status 0.
+        error.Help => {
+            try pager.writeStdout(io, usage);
+            return 0;
+        },
+        error.UnknownOption => {
+            try diag(io, "dkman: unknown option {s}\nTry 'dkman --help'.\n", .{bad_arg});
+            return exit_usage;
+        },
         error.Usage => {
-            try console.stderr().writeStreamingAll(io, usage);
+            try diag(io, "dkman: an option is missing its value or the value is invalid\nTry 'dkman --help'.\n", .{});
             return exit_usage;
         },
         error.Unsupported => {
@@ -750,7 +791,7 @@ fn runBrowse(ctx: Ctx, cfg: Config) !u8 {
     while (true) {
         const chosen = tui.run(ctx.gpa, ctx.io, ctx.dirs, pages, .{ .color = ctx.opts.color, .query = query, .select = select, .descriptions = descriptions }) catch |err| switch (err) {
             error.NotATerminal => {
-                try diag(ctx.io, "dkman: -b needs a terminal; use dkman -k WORD instead\n", .{});
+                try diag(ctx.io, "dkman: -b needs a terminal on standard input and output; run it in an interactive terminal (without one, search with dkman -k REGEX)\n", .{});
                 return exit_failed;
             },
             else => |e| return e,
@@ -1064,8 +1105,13 @@ test "argument parsing" {
     try t.expectError(error.Unsupported, parseArgs(a, &.{ "man", "-t", "ls" }));
     try t.expectError(error.Unsupported, parseArgs(a, &.{ "man", "-Tps", "ls" }));
 
-    try t.expectError(error.Usage, parseArgs(a, &.{ "dkman", "--bogus" }));
-    try t.expectError(error.Usage, parseArgs(a, &.{ "dkman", "-Z" }));
+    try t.expectError(error.UnknownOption, parseArgs(a, &.{ "dkman", "--bogus" }));
+    try t.expectError(error.UnknownOption, parseArgs(a, &.{ "dkman", "-Z" }));
+    try t.expectEqualStrings("-Z", bad_arg);
+    try t.expectError(error.Help, parseArgs(a, &.{ "dkman", "--usage" }));
+    // --long belongs to whatis and apropos only.
+    try t.expect((try parseArgs(a, &.{ "whatis", "--long", "x" })).long);
+    try t.expectError(error.UnknownOption, parseArgs(a, &.{ "dkman", "--long" }));
     try t.expectError(error.Usage, parseArgs(a, &.{ "dkman", "--width" }));
     try t.expectError(error.Usage, parseArgs(a, &.{ "dkman", "--width", "x" }));
     try t.expectError(error.Usage, parseArgs(a, &.{ "dkman", "-s" }));
@@ -1082,4 +1128,9 @@ test "MANOPT goes before the arguments, for man only" {
     try std.testing.expectEqualStrings("ls", out[4]);
     try std.testing.expectEqual(@as(usize, 2), (try withManopt(a, &.{ "whatis", "ls" }, "-a")).len);
     try std.testing.expectEqual(@as(usize, 2), (try withManopt(a, &.{ "man", "ls" }, null)).len);
+}
+
+test "help text wraps at 80 columns" {
+    var it = std.mem.splitScalar(u8, usage, '\n');
+    while (it.next()) |line| try std.testing.expect(line.len <= 80);
 }
