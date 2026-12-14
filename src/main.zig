@@ -19,44 +19,84 @@ const docsets = @import("docsets.zig");
 const fetch = @import("fetch.zig");
 
 const usage =
-    \\usage: dkman [options] [SECTION] NAME...
-    \\       dkman [options] -l FILE...
-    \\       dkman -f NAME...        (whatis)
-    \\       dkman -k WORD...        (apropos)
-    \\       dkman -b [WORD]         (browse)
+    \\dkman - find, search and show manual pages and Markdown documents
     \\
-    \\  -s, -S LIST      only these sections (colon or comma separated, in this order)
-    \\  -a, --all        show every matching page (with -k: all words must match)
-    \\  -I, --match-case  page names are case sensitive (default: ignore case)
-    \\  -e, --extension E  only pages of this extension (the `perl` of 3perl)
-    \\  -H, --html       write HTML instead of text
-    \\  -l, --local-file show a file (a path, or - for standard input)
-    \\  -w, --where      print the path of the page instead of showing it
-    \\  -f, --whatis     one-line descriptions of the pages called NAME
-    \\  -k, --apropos    pages whose name or description contains a WORD
-    \\  -K, --global-apropos  pages whose text contains a WORD
-    \\  -r, --regex      with -f/-k: words are regular expressions (-k default)
-    \\  --wildcard       with -f/-k: words are shell wildcards
-    \\  --exact          with -k: words must equal a name or a word of the description
-    \\  -b, --browse     browse pages: search on the left, preview on the right (names and descriptions)
-    \\  -M, --manpath P  manual directories (colon separated, semicolon on Windows) instead of $MANPATH
-    \\  --set LIST       only the downloaded documentation sets named by LIST: an id (powershell-5.1),
-    \\                   a family (powershell), a topic (windows server) or a version (5.1)
-    \\  --docs-dir DIR   where downloaded documentation is kept and searched (default: per user;
-    \\                   or $DKMAN_DOCS), for example a folder on a USB drive
-    \\  --list-docs      list the documentation sets that can be downloaded, and which are
-    \\  --fetch-docs SET...  download documentation sets from Microsoft's GitHub (or `all`)
-    \\  -L, --locale L   language of the pages (default from LC_ALL, LC_MESSAGES, LANG)
-    \\  -P, --pager CMD  pager command (default: $MANPAGER, $PAGER, then the built-in one)
-    \\  --width N        wrap at N columns (default: $MANWIDTH, $COLUMNS, the terminal, 80)
-    \\  --nj             do not justify the text (right margin ragged)
-    \\  --ascii          ASCII characters only (default unless the locale is UTF-8)
-    \\  --color          always use ANSI styles
-    \\  --no-color       no ANSI styles (also when not on a terminal or NO_COLOR is set)
-    \\  --no-pager       write to standard output
-    \\  --update-index   rebuild the cache of page descriptions
-    \\  -V, --version    print the version
-    \\  -h, --help       this text
+    \\USAGE:
+    \\    dkman [OPTIONS] [SECTION] NAME...     show the first page called NAME
+    \\    dkman [OPTIONS] -l FILE...            show files ('-' reads standard input)
+    \\    dkman -f NAME...                      one line per page called NAME (whatis)
+    \\    dkman -k WORD...                      pages matching a word (apropos)
+    \\    dkman -K WORD...                      pages whose text contains the words
+    \\    dkman -b [WORD]                       browse: search box and preview
+    \\    dkman --list-docs | --fetch-docs SET... | --update-index
+    \\
+    \\ARGUMENTS:
+    \\    SECTION          optional leading section (3, 3p, n, l, ps, cmd ...): dkman 3 printf
+    \\    NAME             page name; NAME(SECTION) selects a section; a name with a
+    \\                     slash is a file path
+    \\
+    \\SELECTING PAGES:
+    \\    -s, -S LIST      only these sections (colon or comma separated, tried in order;
+    \\                     3 includes 3p)
+    \\    -a, --all        show every matching page (with -k: all words must match)
+    \\    -I, --match-case  page names are case sensitive (default: -i, ignore case)
+    \\    -i, --ignore-case  ignore case in page names (the default)
+    \\    -e, --extension E  only pages of this extension (the `perl` of 3perl)
+    \\    -M, --manpath P  manual directories (colon separated, semicolon on Windows),
+    \\                     default $MANPATH, else derived from $PATH and manpath.config
+    \\    -L, --locale L   language of the pages (default: LC_ALL, LC_MESSAGES, LANG)
+    \\    -l, --local-file show a file (a path, or - for standard input)
+    \\    -w, --where, --path  print the path of the page instead of showing it; alone,
+    \\                     print the manual directories
+    \\
+    \\SEARCHING:
+    \\    -f, --whatis     one-line descriptions of the pages called NAME (default: --exact)
+    \\    -k, --apropos    pages whose name or description matches a WORD (default: --regex)
+    \\    -K, --global-apropos  pages whose text contains every WORD (reads all pages: slow)
+    \\    -r, --regex      with -f/-k: words are regular expressions (POSIX extended)
+    \\    --wildcard       with -f/-k: words are shell wildcards, matching a whole name or word
+    \\    --exact          with -f/-k: words must equal a name or a word of the description
+    \\    -b, --browse     browse pages: search on the left, preview on the right (needs a terminal)
+    \\    --update-index   rebuild the cache of page descriptions read by -f, -k and -b
+    \\
+    \\OUTPUT:
+    \\    -H, --html       write HTML to standard output instead of text
+    \\    -P, --pager CMD  pager command (default: $MANPAGER, $PAGER, then the built-in one;
+    \\                     empty means none)
+    \\    --no-pager       write to standard output
+    \\    --width N        wrap at N columns (default: $MANWIDTH, $COLUMNS, the terminal, 80)
+    \\    --nj             do not justify the text (right margin ragged)
+    \\    -7, --ascii      ASCII characters only (default unless the locale is UTF-8)
+    \\    --color          always use ANSI styles
+    \\    --no-color       no ANSI styles (also when not on a terminal or NO_COLOR is set)
+    \\
+    \\DOCUMENTATION SETS (Microsoft's documentation, downloaded for offline use):
+    \\    --list-docs      list the sets that can be downloaded, and which are installed
+    \\    --fetch-docs SET...  download sets by id, family, topic or version (or `all`)
+    \\    --set LIST       only the downloaded sets named by LIST: an id (powershell-5.1),
+    \\                     a family (powershell), a topic (windows server) or a version (5.1)
+    \\    --docs-dir DIR   where downloaded documentation is kept and searched (default:
+    \\                     per user; or $DKMAN_DOCS), for example a folder on a USB drive
+    \\
+    \\GENERAL:
+    \\    -V, --version    print the version and exit 0
+    \\    -h, --help, -?, --usage  print this text on standard error and exit 1
+    \\
+    \\Accepted and ignored, for scripts written for man(1): --nh, -E ENC, -C FILE, -m SYS,
+    \\-d, -D, -c, -u. Typeset output (-t, -T) is refused. `--` ends the options. Short
+    \\options combine (-aw) and take values attached or separate (-s3, -s 3). The options
+    \\of MANOPT are read first. Started as whatis, apropos, manpath or mandb, dkman acts
+    \\as that command.
+    \\
+    \\EXIT STATUS: 0 success, 1 usage error, 2 a page could not be read or the operation
+    \\    failed, 16 no page (or no -f/-k/-K match) found.
+    \\
+    \\EXAMPLES:
+    \\    dkman 3 printf          dkman -f printf         dkman -k 'zstd|xz'
+    \\    dkman -l README.md      dkman -w ls             dkman -b
+    \\
+    \\DOCUMENTATION:
+    \\    man dkman
     \\
 ;
 

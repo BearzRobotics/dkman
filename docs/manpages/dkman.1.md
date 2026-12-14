@@ -10,6 +10,9 @@ dkman - find, search and show manual pages and Markdown documents
     dkman -k WORD...
     dkman -K WORD...
     dkman -b [WORD]
+    dkman --list-docs
+    dkman --fetch-docs SET...
+    dkman --update-index
 
 # DESCRIPTION
 
@@ -53,7 +56,7 @@ and a leading section operand (`dkman 3 printf`) select a section.
 : Write HTML instead of terminal text, to standard output.
 
 `-w`, `--where`, `--path`
-: Print the path of the page instead of showing it. A page that is a symbolic
+: Print the path of the page instead of showing it (with `-a`, every match). A name that contains a slash is printed as given. A page that is a symbolic
   link or only says `.so other` stands for the file it leads to, as in man-db.
   Without a name, print the manual directories.
 
@@ -70,8 +73,9 @@ and a leading section operand (`dkman 3 printf`) select a section.
   Each word is a regular expression (`-r`, the default). A word that is not a
   valid expression is searched for as text.
 
-`-l`, `--long` (as `whatis` or `apropos`)
-: Do not cut lines to the width.
+`-l` (as `whatis` or `apropos`)
+: Do not cut lines to the width. Only the short form exists: dkman has no
+  `--long` option. Under the plain `dkman` name, `-l` is `--local-file`.
 
 `-r`, `--regex`, `--wildcard`, `--exact`
 : How `-f` and `-k` compare words. `--regex`: a regular expression, found
@@ -167,11 +171,21 @@ and a leading section operand (`dkman 3 printf`) select a section.
 `-V`, `--version`
 : Print the version.
 
-`-h`, `--help`, `-?`
-: Print usage to standard error and exit with 1.
+`-h`, `--help`, `-?`, `--usage`
+: Print usage to standard error and exit with 1. This is unlike most programs
+  (help on standard output, status 0); redirect with `2>&1` to page it:
+  `dkman -h 2>&1 | less`. Usage errors print the same text.
 
-`-E`, `--nh`, `--nj`
-: Accepted and ignored, for scripts written for man(1).
+`--nj`
+: Do not justify: leave the right margin ragged.
+
+`--nh`, `-E`, `--encoding ENC`, `-C`, `--config-file FILE`, `-m`, `--systems LIST`, `-d`, `--debug`, `-D`, `-c`, `--catman`, `-u`
+: Accepted and ignored, for scripts written for man(1). `-E`, `-C` and `-m`
+  take a value, which is skipped.
+
+`-t`, `--troff`, `-T`, `--troff-device DEV`
+: Refused: `dkman: typeset output (-t, -T) is not supported`, exit status 1.
+  dkman cannot make troff or PostScript output.
 
 A name containing a slash is taken as a path. Short options can be combined
 (`-aw`) and take their value attached or as the next word (`-s3`, `-s 3`). `--`
@@ -264,14 +278,46 @@ use `-P`, `MANPAGER` or `PAGER` (for example `-P less`).
 Started as `man`, `whatis`, `apropos`, `manpath` or `mandb`, dkman acts as the
 man-db command of that name: `whatis` is `-f`, `apropos` is `-k`, `manpath` is
 `-w` without a name, `mandb` is `--update-index`. In `whatis` and `apropos`,
-`-w` is `--wildcard`, `-e` is `--exact`, `-r` is `--regex`, `-l` is `--long`.
-`mandb` and `manpath` accept and ignore man-db's other options. `-V` and `-h`
+`-w` is `--wildcard`, `-e` is `--exact`, `-r` is `--regex`, `-l` keeps lines uncut (there is no `--long`).
+`mandb` and `manpath` accept and ignore man-db's other options, except `-q`
+(`--quiet`: `mandb` prints nothing), `-V` and `-h`. `-V` and `-h`
 work in all of them. `zig build -Dinstall-as-man` installs the commands.
+
+# HOW A PAGE IS FOUND
+
+```
+ dkman [SECTION] NAME
+        |
+        +-- name has a slash or backslash? --yes--> read it as a file (-l)
+        |
+        v
+  manual directories (-M, MANPATH, else PATH + manpath.config, + docs sets)
+        |   with locale: DIR/de_DE, DIR/de, DIR
+        v
+  file called NAME in manN/ sections, in MANSECT / -s order
+        |-- none, and -e not given --> index lookup: a page whose NAME
+        |                              section declares NAME
+        v
+  first match shown (-a: all; -w: path only)
+        |-- no match --> "No manual entry for NAME", "Did you mean: ...",
+                         exit 16
+```
+
+The choice is the first section in the order, then the first directory.
+`-s` replaces the order of `MANSECT`, which replaces the `SECTION` line of
+the configuration file, which replaces the built-in order.
 
 # EXIT STATUS
 
-0 on success, 1 for a usage error, 2 if a page could not be read, 16 if no page
-(or no `-f`/`-k`/`-K` match) was found. These are man-db's codes. When a page is
+0 on success, 1 for a usage error (including `-h`, `--usage`, a missing
+operand, an unknown option, a bad `--width`, a `--fetch-docs` without a set
+name, and `-t`/`-T`), 2 if a page could not be read, the index could not be
+written (`--update-index`: `cannot write the page index to ...`), `-b` is run
+without a terminal, or a fetch could not keep a set, 16 if no page (or no
+`-f`/`-k`/`-K` match, or no `--set` match) was found. These are man-db's codes.
+With several names the status is that of the last failure; pages that can be
+shown are still shown. `--fetch-docs` exits 1 when a repository could not be
+downloaded. When a page is
 not found, similar names are suggested on standard error (`Did you mean: ...`).
 
 # ENVIRONMENT
@@ -282,6 +328,10 @@ not found, similar names are suggested on standard error (`Did you mean: ...`).
   `PATH` implies one (through `MANPATH_MAP` in `/etc/manpath.config`, or
   `.../bin` giving `.../man` and `.../share/man`), then the `MANDATORY_MANPATH`
   entries. Only directories that exist are used.
+
+`MANOPT`
+: Options put before those of the command line, split at blanks, as in
+  man-db. Only for `man`/`dkman`, not the companion commands.
 
 `MANSECT`
 : Colon separated sections in the order they are tried. Default: the `SECTION`
@@ -360,3 +410,95 @@ not found, similar names are suggested on standard error (`Did you mean: ...`).
 - Downloaded documentation is Markdown meant for a web page: HTML fragments in
   tables and Learn-specific syntax (`> [!NOTE]`, tabs) show as written.
 - Output encoding is UTF-8 or ASCII only (`-E` is ignored).
+
+# INPUT AND OUTPUT
+
+Pages are read from files (or standard input with `-l -`) and written to
+standard output, through the pager when standard output is a terminal and
+`--no-pager`, `-H` and an empty `-P` do not say otherwise. Redirected output is
+plain text without styles, ASCII unless the locale names UTF-8. Diagnostics,
+progress messages (`dkman: building the page index...`) and the usage text go
+to standard error, so `dkman -k zstd | less` shows only the list. `-H` writes
+HTML to standard output and never starts a pager. A closed pipe
+(`dkman ls | head`) is not an error.
+
+# DIAGNOSTICS
+
+`No manual entry for NAME` (`... in section S`), then `Did you mean: a, b?`
+: No file or NAME-section entry matched. Exit 16. Check the spelling, the
+  section (`dkman -f NAME`, `dkman -k NAME`) and the directories searched
+  (`dkman -w`). Pages in a downloaded set need the set to be installed
+  (`dkman --list-docs`).
+
+`NAME: nothing appropriate.`
+: `-f`, `-k` or `-K` found nothing. Exit 16. A new page may be missing from the
+  index; run `dkman --update-index`.
+
+`dkman: FILE: no such file`
+: `-l` or a path operand could not be read. Exit 2.
+
+`dkman: cannot write the page index to PATH`
+: Neither the system cache nor the user's cache directory is writable. Exit 2.
+  Set `XDG_CACHE_HOME` to a writable directory.
+
+`dkman: -b needs a terminal; use dkman -k WORD instead`
+: `-b` has no terminal on standard input or output. Exit 2.
+
+`dkman: no downloaded documentation set matches SET (see dkman --list-docs)`
+: `--set` named nothing that is installed. Exit 16.
+
+`dkman: no documentation set called SET (see dkman --list-docs)`, `dkman: N of M sets could not be downloaded ...`
+: `--fetch-docs` with an unknown name, or a failed download. Exit 1. See
+  TROUBLESHOOTING.
+
+`dkman: typeset output (-t, -T) is not supported`
+: Exit 1.
+
+# TROUBLESHOOTING
+
+A page exists but is not found
+: Run `dkman -w` to list the directories searched. `MANPATH` replaces the
+  derived list entirely; start it with `:` (an empty entry) to add the usual
+  directories. Use `-M` to test one directory.
+
+`-f` or `-k` does not list a new page
+: The cache is rebuilt when a manual directory is added or removed, not when a
+  file inside one changes. Run `dkman --update-index` (or `mandb`).
+
+The first `-k` is slow
+: The index is built from the NAME section of every page on first use
+  (about a second for a few thousand pages), then read from the cache.
+  `mandb` as a user who can write `/var/cache/dkman/` shares it.
+
+Garbled characters
+: Output is ASCII unless the locale names UTF-8. Set `LANG=en_US.UTF-8`, or
+  use `--ascii` to force plain characters.
+
+`--fetch-docs` fails
+: Each repository is tried three times (5 and 10 seconds apart); the other
+  sets are still installed and the exit status is 1. Without network, the
+  message is `cannot reach github.com (no network?)`. Run the same command
+  again: a failed download leaves the old copy of a set in place, because a set
+  is written to a hidden `.SET.new` directory and swapped in only when complete.
+  Remove a stale `.SET.new` directory below the documentation folder after an
+  interrupted run. Only directories with a `dkman-set` file are replaced.
+
+# NETWORK
+
+Only `--fetch-docs` uses the network: HTTPS GET of
+`https://codeload.github.com/OWNER/REPO/tar.gz/refs/heads/REF` for each needed
+repository, with no credentials. Pages over 8 MiB and files that are not
+Markdown are skipped. Nothing else (page lookup, search, browsing) is online.
+
+# SECURITY CONSIDERATIONS
+
+`MANPAGER`, `PAGER` and `-P` name a command that is run directly (split at
+blanks, no shell). Pages are only read, never executed. `-K` and the index read
+every page. The index and downloaded sets are written under the user's cache
+and data directories (or `--docs-dir`) and, for `mandb` run with the right
+permissions, `/var/cache/dkman/`.
+
+# SEE ALSO
+
+man(1), whatis(1), apropos(1), manpath(1), mandb(8), less(1),
+manpath.config(5)

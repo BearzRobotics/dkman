@@ -27,6 +27,7 @@ _arguments -s \
     '--width=[line width]:columns' \
     '(--no-color)--color[always use colors]' \
     '(--color)--no-color[no colors]' \
+    '--nj[do not justify the text]' \
     '--no-pager[write to standard output]' \
     '(-7 --ascii)'{-7,--ascii}'[ASCII characters only]' \
     '--update-index[rebuild the description cache]' \
@@ -35,5 +36,5 @@ _arguments -s \
     '--set[only these downloaded documentation sets]:set:' \
     '--docs-dir[directory of downloaded documentation]:directory:_files -/' \
     '(-V --version)'{-V,--version}'[print the version]' \
-    '(-h --help)'{-h,--help}'[print usage]' \
+    '(-h --help)'{-h,--help,--usage}'[print usage]' \
     '*:manual page:_dkman_pages'
