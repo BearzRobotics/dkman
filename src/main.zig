@@ -341,7 +341,7 @@ fn apply(cfg: *Config, opt: Opt, value: ?[]const u8) (ParseError || Allocator.Er
         .list_docs => cfg.mode = .list_docs,
         .fetch_docs => cfg.mode = .fetch_docs,
         .doc_set => cfg.doc_set = value,
-        .docs_dir => cfg.docs_dir = value,
+        .docs_dir => cfg.docs_dir = if (value) |v| (if (v.len > 0) v else null) else null,
         .version => cfg.mode = .version,
         .all => cfg.all = true,
         .match_case => cfg.match_case = true,
@@ -355,7 +355,8 @@ fn apply(cfg: *Config, opt: Opt, value: ?[]const u8) (ParseError || Allocator.Er
         .manpath => cfg.manpath = value,
         .pager => cfg.pager_cmd = value,
         .locale => cfg.locale = value,
-        .width => cfg.width = std.fmt.parseInt(usize, value.?, 10) catch return error.Usage,
+        // More columns than this is never useful, and the work grows with the width.
+        .width => cfg.width = @min(std.fmt.parseInt(usize, value.?, 10) catch return error.Usage, 10000),
         .color => cfg.color = true,
         .no_color => cfg.color = false,
         .no_pager => cfg.pager = false,
@@ -386,8 +387,12 @@ const doc_sections = [_][]const u8{ "ps", "cmd", "ws", "psguide", "sys", "wsl", 
 
 fn isSection(s: []const u8) bool {
     for (doc_sections) |d| if (std.mem.eql(u8, s, d)) return true;
-    return s.len > 0 and s.len <= 4 and (std.ascii.isDigit(s[0]) or s[0] == 'n' or s[0] == 'l') and
-        std.ascii.isAlphanumeric(s[s.len - 1]);
+    // A number with an optional suffix (3, 3p, 1ssl), or the one-letter sections n and l: not a word such as
+    // "nice" or "less", which are page names.
+    if (s.len == 1) return std.ascii.isDigit(s[0]) or s[0] == 'n' or s[0] == 'l';
+    if (s.len > 4 or !std.ascii.isDigit(s[0])) return false;
+    for (s[1..]) |c| if (!std.ascii.isAlphanumeric(c)) return false;
+    return true;
 }
 
 /// `MANOPT` holds options that come before the command line's own, as in
@@ -425,6 +430,14 @@ const Ctx = struct {
     /// The user's documentation folder (`--docs-dir`), read for loose pages.
     loose: ?whatis.Loose = null,
 };
+
+/// A panic while the browser or pager has the terminal in raw mode must not leave the shell that way.
+pub const panic = std.debug.FullPanic(panicRestoring);
+
+fn panicRestoring(msg: []const u8, first_trace_addr: ?usize) noreturn {
+    console.emergencyRestore();
+    std.debug.defaultPanic(msg, first_trace_addr);
+}
 
 pub fn main(init: std.process.Init) !u8 {
     return run(init) catch |err| switch (err) {
@@ -469,7 +482,9 @@ fn run(init: std.process.Init) !u8 {
     }
 
     const stdout_tty = console.stdout().isTty(io) catch false;
-    const no_color_env = if (env.get("NO_COLOR")) |v| v.len > 0 else false;
+    // A terminal that says it is "dumb" cannot show styles.
+    const dumb = if (env.get("TERM")) |v| std.mem.eql(u8, v, "dumb") else false;
+    const no_color_env = dumb or (if (env.get("NO_COLOR")) |v| v.len > 0 else false);
     // On Windows the console must be told to understand ANSI styles and UTF-8;
     // an old console that cannot gets plain text.
     const console_ready = if (stdout_tty) console.prepareOutput() else true;
@@ -640,7 +655,9 @@ fn runShow(ctx: Ctx, cfg: Config) !u8 {
 /// Pages whose NAME line declares `name` (`isastream` in `unimplemented.2`),
 /// from the index, in the order pages are preferred.
 fn declaredNames(ctx: Ctx, name: []const u8, sections: []const []const u8) ![]const paths.Page {
-    const entries = try loadIndex(ctx, false);
+    // Only an index that already exists: a page that is not found must not cost a build of the whole index
+    // (tens of seconds on a system with many pages). `dkman -f` or `--update-index` makes one.
+    const entries = (try whatis.loadCached(ctx.arena, ctx.io, ctx.dirs, ctx.loose, ctx.cache_files)) orelse return &.{};
     const hits = try whatis.lookup(ctx.arena, entries, name, .exact, ctx.ignore_case, sections);
     var pages: std.ArrayList(paths.Page) = .empty;
     for (hits) |e| {
@@ -698,6 +715,13 @@ fn loadIndex(ctx: Ctx, force: bool) ![]whatis.Entry {
 
 fn runWhatis(ctx: Ctx, cfg: Config) !u8 {
     if (cfg.words.len == 0) return usageError(ctx.io);
+    // A bad expression is reported, not taken for a word nothing matches.
+    if ((cfg.match orelse if (cfg.mode == .apropos) whatis.Mode.regex else whatis.Mode.exact) == .regex) {
+        for (cfg.words) |w| if (!whatis.validPattern(ctx.arena, w)) {
+            try diag(ctx.io, "{s}: not a valid regular expression\n", .{w});
+            return exit_failed;
+        };
+    }
     const entries = try loadIndex(ctx, false);
     const sections = cfg.sections;
     if (cfg.mode == .apropos) {
@@ -1133,4 +1157,13 @@ test "MANOPT goes before the arguments, for man only" {
 test "help text wraps at 80 columns" {
     var it = std.mem.splitScalar(u8, usage, '\n');
     while (it.next()) |line| try std.testing.expect(line.len <= 80);
+}
+
+test "a page name that looks like a section is a page name" {
+    try std.testing.expect(isSection("3"));
+    try std.testing.expect(isSection("3p"));
+    try std.testing.expect(isSection("n"));
+    try std.testing.expect(!isSection("nice"));
+    try std.testing.expect(!isSection("less"));
+    try std.testing.expect(!isSection("last"));
 }

@@ -170,17 +170,31 @@ fn replaceDir(io: Io, staged: []const u8, final: []const u8) !void {
         defer d.close(io);
         _ = d.statFile(io, manifest_name, .{}) catch return error.NotOurs;
     } else |_| {}
+    // The old copy is moved aside, the new one put in its place and only then the old one deleted, so an
+    // interruption at any point leaves one complete copy (the new, or the old under its ".old" name).
+    var aside_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const aside = std.fmt.bufPrint(&aside_buf, "{s}.old", .{final}) catch return error.NameTooLong;
     var tries: usize = 0;
     while (true) : (tries += 1) {
-        Io.Dir.cwd().deleteTree(io, final) catch {};
+        Io.Dir.cwd().deleteTree(io, aside) catch {};
+        var moved_aside = false;
+        if (Io.Dir.rename(Io.Dir.cwd(), final, Io.Dir.cwd(), aside, io)) {
+            moved_aside = true;
+        } else |_| {}
         if (Io.Dir.rename(Io.Dir.cwd(), staged, Io.Dir.cwd(), final, io)) {
+            if (moved_aside) Io.Dir.cwd().deleteTree(io, aside) catch {};
             return;
         } else |err| switch (err) {
             error.AccessDenied, error.PermissionDenied, error.FileBusy, error.DirNotEmpty => {
+                // Put the old copy back before trying again or giving up.
+                if (moved_aside) Io.Dir.rename(Io.Dir.cwd(), aside, Io.Dir.cwd(), final, io) catch {};
                 if (tries >= 20) return err;
                 io.sleep(.fromMilliseconds(500), .awake) catch {};
             },
-            else => return err,
+            else => {
+                if (moved_aside) Io.Dir.rename(Io.Dir.cwd(), aside, Io.Dir.cwd(), final, io) catch {};
+                return err;
+            },
         }
     }
 }
@@ -236,6 +250,14 @@ fn download(gpa: Allocator, arena: Allocator, io: Io, env: *const std.process.En
         .extra_headers = &.{.{ .name = "User-Agent", .value = "dkman" }},
     });
     defer req.deinit();
+    // A server that stops sending must not hold the command for ever: a read waits 30 seconds at most.
+    if (@import("builtin").os.tag == .linux) {
+        const tv: std.os.linux.timeval = .{ .sec = 30, .usec = 0 };
+        if (req.connection) |c| {
+            const rc = std.os.linux.setsockopt(c.stream_reader.stream.socket.handle, std.os.linux.SOL.SOCKET, std.os.linux.SO.RCVTIMEO, std.mem.asBytes(&tv), @sizeOf(@TypeOf(tv)));
+            _ = rc;
+        }
+    }
     try req.sendBodiless();
     var redirect_buffer: [8 * 1024]u8 = undefined;
     var response = try req.receiveHead(&redirect_buffer);
@@ -250,8 +272,13 @@ fn download(gpa: Allocator, arena: Allocator, io: Io, env: *const std.process.En
     var link_buffer: [std.fs.max_path_bytes]u8 = undefined;
     var it = std.tar.Iterator.init(&gunzip.reader, .{ .file_name_buffer = &name_buffer, .link_name_buffer = &link_buffer });
     var seen: usize = 0;
+    var entries: usize = 0;
+    var written: u64 = 0;
     while (true) {
         const file = (it.next() catch return error.BadArchive) orelse break;
+        // A repository is a few thousand files; this stops an endless or hostile archive.
+        entries += 1;
+        if (entries > 1_000_000) return error.BadArchive;
         if (file.kind != .file or file.size > max_page_bytes or !std.mem.endsWith(u8, file.name, ".md")) continue;
         const below = belowTop(file.name) orelse continue;
         if (!anyPrefix(group, below)) continue;
@@ -260,6 +287,8 @@ fn download(gpa: Allocator, arena: Allocator, io: Io, env: *const std.process.En
         defer aw.deinit();
         it.streamRemaining(file, &aw.writer) catch return error.BadArchive;
         const content = aw.written();
+        written += content.len;
+        if (written > 2 * 1024 * 1024 * 1024) return error.BadArchive;
         for (group) |*g| {
             var page_arena = std.heap.ArenaAllocator.init(gpa);
             defer page_arena.deinit();

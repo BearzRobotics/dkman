@@ -219,6 +219,34 @@ fn readOn(in: Input, buf: []u8) !usize {
 }
 
 /// The terminal taking keys one at a time, without echo or line editing.
+/// The terminal state to put back if the program ends in a way no `defer` sees (a panic, SIGTERM, SIGHUP).
+var emergency: if (is_windows) ?u8 else ?struct { fd: posix.fd_t, saved: posix.termios } = null;
+var handlers_installed = false;
+
+/// Puts the terminal back as it was: out of the alternate screen, cursor shown, styles reset, line mode on.
+/// Safe to call from a signal handler or a panic handler; does nothing when the terminal is not in raw mode.
+pub fn emergencyRestore() void {
+    if (is_windows) return;
+    const e = emergency orelse return;
+    emergency = null;
+    const seq = "\x1b[0m\x1b[?25h\x1b[?1049l";
+    _ = std.os.linux.write(1, seq, seq.len);
+    posix.tcsetattr(e.fd, .FLUSH, e.saved) catch {};
+}
+
+fn onTerminate(sig: posix.SIG) callconv(.c) void {
+    emergencyRestore();
+    std.os.linux.exit_group(128 + @as(u8, @intCast(@intFromEnum(sig))));
+}
+
+fn installRestoreHandlers() void {
+    if (is_windows or handlers_installed) return;
+    handlers_installed = true;
+    const act: posix.Sigaction = .{ .handler = .{ .handler = onTerminate }, .mask = posix.sigemptyset(), .flags = 0 };
+    posix.sigaction(.TERM, &act, null);
+    posix.sigaction(.HUP, &act, null);
+}
+
 pub const RawMode = struct {
     in: Input,
     saved: if (is_windows) struct { input: u32, output: u32 } else posix.termios,
@@ -254,6 +282,10 @@ pub const RawMode = struct {
         raw.cc[@backingInt(std.os.linux.V.MIN)] = 1;
         raw.cc[@backingInt(std.os.linux.V.TIME)] = 0;
         try posix.tcsetattr(in, .FLUSH, raw);
+        if (!is_windows) {
+            emergency = .{ .fd = in, .saved = saved };
+            installRestoreHandlers();
+        }
         return .{ .in = in, .saved = saved };
     }
 
@@ -264,6 +296,7 @@ pub const RawMode = struct {
             return;
         }
         posix.tcsetattr(r.in, .FLUSH, r.saved) catch {};
+        emergency = null;
     }
 };
 

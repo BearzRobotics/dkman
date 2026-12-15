@@ -110,7 +110,7 @@ and a leading section operand (`dkman 3 printf`) select a section.
   (see **PAGER**). An empty command means no pager.
 
 `--width N`
-: Wrap at N columns. Default: `MANWIDTH`, `COLUMNS`, the terminal's width, 80.
+: Wrap at N columns. Default: `MANWIDTH`, `COLUMNS`, the terminal's width, 80. Values above 10000 are taken as 10000.
 
 `--ascii`, `-7`
 : ASCII characters only: dashes, quotes and bullets are replaced, boxes are drawn
@@ -121,7 +121,7 @@ and a leading section operand (`dkman 3 printf`) select a section.
 : Pages are shown in color on a terminal (headings yellow, options and commands
   green, arguments cyan, code magenta, page references bold magenta). `--color`
   forces it; `--no-color` turns it off. It is also off when standard output is
-  not a terminal or `NO_COLOR` is set to a non-empty value. Without color the
+  not a terminal, `NO_COLOR` is set to a non-empty value, or `TERM` is `dumb`. Without color the
   text is plain, as with man(1).
 
 `--set` LIST
@@ -156,7 +156,7 @@ and a leading section operand (`dkman 3 printf`) select a section.
 : Download documentation sets (see DOCUMENTATION SETS). A SET is selected as
   for `--set`; `all` takes every set. A repository that cannot be downloaded
   is tried three times, then skipped; the other sets are installed and
-  indexed, and the exit status is 1. Running the command again retries.
+  indexed, and the exit status is 2. Running the command again retries.
 
 `--no-pager`
 : Write to standard output. The pager is only used on a terminal.
@@ -356,9 +356,10 @@ not found, similar names are suggested on standard error (`Did you mean: ...`).
   `~/.local/share/dkman/docs`, `%LOCALAPPDATA%\dkman\docs`) and, on Windows, the
   caches and configuration file are kept.
 
-`XDG_CACHE_HOME`, `HOME`
+`XDG_CACHE_HOME`, `HOME`, `XDG_RUNTIME_DIR`
 : The page descriptions are cached in `$XDG_CACHE_HOME/dkman/` or
-  `~/.cache/dkman/`, and in `/var/cache/dkman/` (see FILES). The cache is
+  `~/.cache/dkman/` (`$XDG_RUNTIME_DIR/dkman/` when neither is set, as in a
+  service with no home), and in `/var/cache/dkman/` (see FILES). The cache is
   rebuilt when a manual directory is added to or removed from (or
   `--update-index` is given).
 
@@ -401,6 +402,11 @@ not found, similar names are suggested on standard error (`Did you mean: ...`).
   keeps its own index, built from the NAME sections. It agrees with man-db's
   `whatis` on most pages (142 of 150 sampled names on one machine, the rest
   differing mostly where the two databases were built from different files).
+- A page larger than 8 MiB (after decompression) is refused with "page too large": rendering uses about fifty
+  times a page's size in memory, and real manual pages are a few hundred kilobytes. Only regular files are read:
+  a page that is a link to a pipe or a device is reported as unreadable.
+- A first argument that is a section (a number with an optional suffix, such as `3` or `3p`, or `n`, `l`) is
+  taken as the section; a word such as `nice` or `less` is a page name.
 - `-b` needs a terminal 70 columns wide or more to show the preview.
 - Built and tested on Linux. It compiles for macOS and the BSDs (the terminal
   size and raw mode use the same POSIX calls), but has not been run there. The
@@ -433,6 +439,10 @@ HTML to standard output and never starts a pager. A closed pipe
 `NAME: nothing appropriate.`
 : `-f`, `-k` or `-K` found nothing. Exit 16. A new page may be missing from the
   index; run `dkman --update-index`.
+
+`WORD: not a valid regular expression`
+: `-k`, or `-f` with `--regex`, was given a pattern that is not a POSIX extended
+  expression, such as `([`. Exit 2.
 
 `dkman: FILE: no such file`
 : `-l` or a path operand could not be read. Exit 2.
@@ -471,7 +481,10 @@ A page exists but is not found
 The first `-k` is slow
 : The index is built from the NAME section of every page on first use
   (about a second for a few thousand pages), then read from the cache.
-  `mandb` as a user who can write `/var/cache/dkman/` shares it.
+  `mandb` as a user who can write `/var/cache/dkman/` shares it. A page that is
+  not found does not build the index (that would make a typo take as long as a
+  first `-k`); the index is used for "did you mean" only once it exists. An index
+  file that was cut short, as by a full disk, is detected and built again.
 
 Garbled characters
 : Output is ASCII unless the locale names UTF-8. Set `LANG=en_US.UTF-8`, or
@@ -479,12 +492,15 @@ Garbled characters
 
 `--fetch-docs` fails
 : Each repository is tried three times (5 and 10 seconds apart); the other
-  sets are still installed and the exit status is 1. Without network, the
+  sets are still installed and the exit status is 2. Without network, the
   message is `cannot reach github.com (no network?)`. Run the same command
   again: a failed download leaves the old copy of a set in place, because a set
   is written to a hidden `.SET.new` directory and swapped in only when complete.
   Remove a stale `.SET.new` directory below the documentation folder after an
-  interrupted run. Only directories with a `dkman-set` file are replaced.
+  interrupted run. The old copy is moved to `SET.old` while the new one is put in
+  place and deleted afterwards: if a run was killed at that moment, one of the two
+  directories holds the complete set. A download that sends nothing for 30 seconds is
+  abandoned and retried, and an archive of more than a million files or 2 GiB is refused. Only directories with a `dkman-set` file are replaced.
 
 # NETWORK
 
@@ -496,7 +512,7 @@ Markdown are skipped. Nothing else (page lookup, search, browsing) is online.
 # SECURITY CONSIDERATIONS
 
 `MANPAGER`, `PAGER` and `-P` name a command that is run directly (split at
-blanks, no shell). Pages are only read, never executed. `-K` and the index read
+blanks, no shell). Pages are only read, never executed. Text of a page is shown without terminal control: only styles (colors, bold) pass; sequences that move the cursor, clear the screen or set the window title are removed, so a page cannot take over the terminal. If dkman ends on a signal or an internal error while `-b` or the pager has the terminal, the terminal is put back as it was. `-K` and the index read
 every page. The index and downloaded sets are written under the user's cache
 and data directories (or `--docs-dir`) and, for `mandb` run with the right
 permissions, `/var/cache/dkman/`.

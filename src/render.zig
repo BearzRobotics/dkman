@@ -43,7 +43,7 @@ pub fn parse(gpa: Allocator, format: Format, content: []const u8) Error!md.Docum
 /// The page as terminal text; the caller owns the result.
 pub fn render(gpa: Allocator, format: Format, content: []const u8, options: Options) Error![]u8 {
     if (format == .plain) {
-        if (!options.html) return gpa.dupe(u8, content);
+        if (!options.html) return sanitizePlain(gpa, content);
         return plainHtml(gpa, content);
     }
     var doc = try parse(gpa, format, content);
@@ -301,6 +301,43 @@ fn plainHtml(gpa: Allocator, content: []const u8) Allocator.Error![]u8 {
     };
     try out.appendSlice(gpa, "</pre>\n");
     return out.toOwnedSlice(gpa);
+}
+
+/// A plain page as it may reach the terminal: styles (SGR) and the usual layout characters stay, and everything
+/// that would move the cursor, clear the screen, set the title or answer back is removed.
+pub fn sanitizePlain(gpa: Allocator, text: []const u8) Allocator.Error![]u8 {
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(gpa);
+    try out.ensureTotalCapacity(gpa, text.len);
+    var i: usize = 0;
+    while (i < text.len) {
+        const c = text[i];
+        if (c == 0x1b) {
+            const n = @import("tui.zig").escapeLength(text[i..]);
+            if (n > 2 and text[i + 1] == '[' and text[i + n - 1] == 'm') out.appendSliceAssumeCapacity(text[i .. i + n]);
+            i += n;
+            continue;
+        }
+        // Control characters other than line ends, tab, backspace (overstrike) and form feed are dropped.
+        if (c < 0x20 and c != '\n' and c != '\t' and c != 0x08 and c != 0x0c and c != '\r') {
+            i += 1;
+            continue;
+        }
+        if (c == 0x7f) {
+            i += 1;
+            continue;
+        }
+        out.appendAssumeCapacity(c);
+        i += 1;
+    }
+    return out.toOwnedSlice(gpa);
+}
+
+test "a plain page keeps its styles but loses screen control" {
+    const t = std.testing;
+    const out = try sanitizePlain(t.allocator, "a\x1b[2Jb\x1b]0;x\x07c\x1b[1md\x07e\n");
+    defer t.allocator.free(out);
+    try t.expectEqualStrings("abc\x1b[1mde\n", out);
 }
 
 /// Copy of `text` without ANSI escape sequences (`ESC [ ... final byte`).

@@ -28,6 +28,7 @@ _arguments -s \
     '(--no-color)--color[always use colors]' \
     '(--color)--no-color[no colors]' \
     '--nj[do not justify the text]' \
+    '--long[with -f or -k: do not cut lines to the terminal width]' \
     '--no-pager[write to standard output]' \
     '(-7 --ascii)'{-7,--ascii}'[ASCII characters only]' \
     '--update-index[rebuild the description cache]' \

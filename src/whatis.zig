@@ -582,10 +582,12 @@ fn entryLess(_: void, a: Entry, b: Entry) bool {
 
 fn serialize(arena: Allocator, entries: []const Entry, print: u64) Allocator.Error![]u8 {
     var out: std.ArrayList(u8) = .empty;
-    try out.print(arena, "dkman-whatis 3 {x}\n", .{print});
+    try out.print(arena, "dkman-whatis 4 {x}\n", .{print});
     for (entries) |e| {
         try out.print(arena, "{s}\t{s}\t{s}\t{s}\t{s}\n", .{ e.name, e.section, e.path, e.keys, e.description });
     }
+    // The end mark says the file was written whole: a cut-off cache is rebuilt, not trusted.
+    try out.print(arena, "end {d}\n", .{entries.len});
     return out.items;
 }
 
@@ -596,12 +598,19 @@ pub fn parseIndex(arena: Allocator, text: []const u8, print: u64) Allocator.Erro
     const first = lines.next() orelse return null;
     var words = std.mem.splitScalar(u8, first, ' ');
     if (!std.mem.eql(u8, words.next() orelse "", "dkman-whatis")) return null;
-    if (!std.mem.eql(u8, words.next() orelse "", "3")) return null;
+    if (!std.mem.eql(u8, words.next() orelse "", "4")) return null;
     const got = std.fmt.parseInt(u64, words.next() orelse "", 16) catch return null;
     if (got != print) return null;
     var out: std.ArrayList(Entry) = .empty;
+    var complete = false;
     while (lines.next()) |line| {
         if (line.len == 0) continue;
+        if (std.mem.startsWith(u8, line, "end ")) {
+            const n = std.fmt.parseInt(usize, line[4..], 10) catch return null;
+            if (n != out.items.len) return null;
+            complete = true;
+            break;
+        }
         var f = std.mem.splitScalar(u8, line, '\t');
         const name = f.next() orelse continue;
         const section = f.next() orelse continue;
@@ -609,6 +618,7 @@ pub fn parseIndex(arena: Allocator, text: []const u8, print: u64) Allocator.Erro
         const keys = f.next() orelse continue;
         try out.append(arena, .{ .name = name, .section = section, .path = path, .keys = keys, .description = f.rest() });
     }
+    if (!complete) return null;
     return out.items;
 }
 
@@ -637,7 +647,8 @@ pub fn load(gpa: Allocator, arena: Allocator, io: Io, dirs: []const []const u8, 
     for (cache_files) |cf| {
         if (std.fs.path.dirname(cf)) |d| Io.Dir.cwd().createDirPath(io, d) catch continue;
         // Written under another name first, so a reader never sees half a file.
-        const tmp = try std.fmt.allocPrint(arena, "{s}.tmp{x}", .{ cf, print });
+        // The name is different for each run (the address varies), so two runs never write the same file.
+        const tmp = try std.fmt.allocPrint(arena, "{s}.tmp{x}-{x}", .{ cf, print, @intFromPtr(data.ptr) }); 
         Io.Dir.cwd().writeFile(io, .{ .sub_path = tmp, .data = data }) catch continue;
         Io.Dir.rename(Io.Dir.cwd(), tmp, Io.Dir.cwd(), cf, io) catch {
             Io.Dir.cwd().deleteFile(io, tmp) catch {};
@@ -714,6 +725,23 @@ pub const Mode = enum {
     /// A shell wildcard matching the whole name (or a whole word).
     wildcard,
 };
+
+/// Whether `word` is a valid POSIX extended expression that regex-zig can compile.
+pub fn validPattern(arena: Allocator, word: []const u8) bool {
+    _ = regex.Regex.compile(arena, word, .{ .dialect = .posix_ere, .ignore_case = true }, null) catch return false;
+    return true;
+}
+
+/// The index when one that is current already exists, without building one: null otherwise.
+pub fn loadCached(arena: Allocator, io: Io, dirs: []const []const u8, loose: ?Loose, cache_files: []const []const u8) Allocator.Error!?[]Entry {
+    const print = fingerprint(io, dirs, loose);
+    for (cache_files) |cf| {
+        if (Io.Dir.cwd().readFileAlloc(io, cf, arena, .limited(256 * 1024 * 1024))) |text| {
+            if (try parseIndex(arena, text, print)) |entries| return entries;
+        } else |_| {}
+    }
+    return null;
+}
 
 /// One search word, prepared for matching against many entries. The compiled
 /// expression lives in the arena given to `init`; there is nothing to free.
@@ -1075,4 +1103,26 @@ test "loose pages are indexed with their folders as keys" {
     const hits = try keywords(a, entries, &.{"ripgrep"}, false, .regex, &.{});
     try t.expectEqual(@as(usize, 1), hits.len);
     try t.expectEqual(@as(usize, 1), (try lookup(a, entries, "GUIDE", .exact, true, &.{})).len);
+}
+
+test "an index cut short is not trusted" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const entries = [_]Entry{
+        .{ .name = "a", .section = "1", .path = "/p/a.1", .keys = "a", .description = "first" },
+        .{ .name = "b", .section = "1", .path = "/p/b.1", .keys = "b", .description = "second" },
+    };
+    const text = try serialize(a, &entries, 0x1);
+    try std.testing.expect((try parseIndex(a, text, 0x1)) != null);
+    // The file as a crashed write would leave it: the last entry and the end mark are gone.
+    const cut = std.mem.lastIndexOf(u8, text[0 .. text.len - 1], "\n").?;
+    try std.testing.expect((try parseIndex(a, text[0 .. cut + 1], 0x1)) == null);
+}
+
+test "a pattern that is not an expression is recognised" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    try std.testing.expect(validPattern(arena_state.allocator(), "^ls.*"));
+    try std.testing.expect(!validPattern(arena_state.allocator(), "(["));
 }

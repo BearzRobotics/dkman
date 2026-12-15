@@ -9,7 +9,9 @@ const flate = std.compress.flate;
 const bzip2 = @import("bzip2.zig");
 
 /// Longest page accepted, after decompression.
-pub const max_bytes: usize = 64 * 1024 * 1024;
+/// Rendering a page takes about fifty times its size in memory, so this keeps one page from using
+/// gigabytes; the largest real manual pages are a few hundred kilobytes.
+pub const max_bytes: usize = 8 * 1024 * 1024;
 
 pub const Error = error{ PageTooLarge, BadCompression, ReadFailed } || Allocator.Error || Io.File.OpenError;
 
@@ -36,6 +38,12 @@ pub const Compression = enum {
 /// Reads `path` (relative to the current directory or absolute) and
 /// decompresses it. The caller owns the result.
 pub fn load(gpa: Allocator, io: Io, path: []const u8) Error![]u8 {
+    // Only a regular file: opening a FIFO or a device (a page that is a link to one) would wait for ever.
+    const st = Io.Dir.cwd().statFile(io, path, .{}) catch |err| switch (err) {
+        error.FileNotFound => return error.FileNotFound,
+        else => return error.ReadFailed,
+    };
+    if (st.kind != .file) return error.ReadFailed;
     var file = try Io.Dir.cwd().openFile(io, path, .{});
     defer file.close(io);
     var buf: [4096]u8 = undefined;

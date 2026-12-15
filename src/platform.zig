@@ -124,6 +124,9 @@ pub fn cacheDirs(arena: Allocator, env: *const Env) Allocator.Error![]const []co
         try out.append(arena, try std.fs.path.join(arena, &.{ x, "dkman" }));
     } else if (nonEmpty(env.get("HOME"))) |h| {
         try out.append(arena, try std.fs.path.join(arena, &.{ h, ".cache", "dkman" }));
+    } else if (nonEmpty(env.get("XDG_RUNTIME_DIR"))) |r| {
+        // No home (a service, a minimal environment): the user's own runtime folder, so the index is built once.
+        try out.append(arena, try std.fs.path.join(arena, &.{ r, "dkman" }));
     }
     return out.items;
 }

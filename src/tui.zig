@@ -127,6 +127,27 @@ fn charPrefix(s: []const u8, max: usize) []const u8 {
 /// Appends `s` cut to `max` visible columns. Escape sequences are copied but
 /// not counted, tabs become spaces and other control characters are dropped.
 /// Ends with a style reset when `s` held any escape.
+/// The length of the escape sequence at the start of `s` (which begins with ESC): a CSI sequence up to its
+/// final byte, an OSC or similar string up to BEL or ST, or just ESC and the byte after it.
+pub fn escapeLength(s: []const u8) usize {
+    if (s.len < 2) return s.len;
+    var j: usize = 2;
+    switch (s[1]) {
+        '[' => {
+            while (j < s.len and s[j] >= 0x20 and s[j] <= 0x3f) j += 1;
+            if (j < s.len) j += 1;
+        },
+        ']', 'P', 'X', '^', '_' => {
+            while (j < s.len) : (j += 1) {
+                if (s[j] == 0x07) return j + 1;
+                if (s[j] == 0x1b and j + 1 < s.len and s[j + 1] == '\\') return j + 2;
+            }
+        },
+        else => {},
+    }
+    return j;
+}
+
 fn appendClipped(gpa: Allocator, out: *std.ArrayList(u8), s: []const u8, max: usize) Allocator.Error!usize {
     var col: usize = 0;
     var i: usize = 0;
@@ -134,16 +155,13 @@ fn appendClipped(gpa: Allocator, out: *std.ArrayList(u8), s: []const u8, max: us
     while (i < s.len) {
         const c = s[i];
         if (c == 0x1b) {
-            // Copy the whole sequence.
-            var j = i + 1;
-            if (j < s.len and s[j] == '[') {
-                j += 1;
-                while (j < s.len and s[j] >= 0x20 and s[j] <= 0x3f) j += 1;
-                if (j < s.len) j += 1;
+            // Only styles (SGR) are passed on: a page must not move the cursor or clear the screen.
+            const seq = escapeLength(s[i..]);
+            if (seq > 2 and s[i + 1] == '[' and s[i + seq - 1] == 'm') {
+                try out.appendSlice(gpa, s[i .. i + seq]);
+                styled = true;
             }
-            try out.appendSlice(gpa, s[i..j]);
-            styled = true;
-            i = j;
+            i += seq;
         } else if (c == '\t') {
             const n = @min(8 - col % 8, max - col);
             try out.appendNTimes(gpa, ' ', n);
@@ -484,7 +502,7 @@ const Tui = struct {
                         used += p.section.len + 2;
                     }
                     if (selected) {
-                        try t.pad(lw - used);
+                        try t.pad(lw -| used);
                         used = lw;
                         try t.out.appendSlice(gpa, "\x1b[0m");
                     }
@@ -777,4 +795,14 @@ test "descriptions are searched, below name matches" {
     // Every word must match, in the name or the description.
     try t.expect(scoreEntry("printf(3)", "formatted output conversion", "printf output") != null);
     try t.expect(scoreEntry("printf(3)", "formatted output conversion", "printf zzz") == null);
+}
+
+test "a page cannot move the cursor or set the title through the browser" {
+    const t = std.testing;
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(t.allocator);
+    _ = try appendClipped(t.allocator, &out, "a\x1b[2Jb\x1b]0;title\x07c\x1b[1md", 40);
+    try t.expect(std.mem.find(u8, out.items, "\x1b[2J") == null);
+    try t.expect(std.mem.find(u8, out.items, "\x1b]") == null);
+    try t.expect(std.mem.find(u8, out.items, "\x1b[1m") != null);
 }
