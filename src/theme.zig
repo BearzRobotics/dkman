@@ -5,9 +5,11 @@
 //! foreground colors. This pass reads that stream again and restyles it the
 //! way a manual page reads best:
 //!
-//!   - a line that is bold from end to end, starting in column 0, is a heading
+//!   - a line that is bold from end to end, starting in column 0, is a heading;
+//!     in a Markdown page a blank line must follow it too, which tells it from
+//!     the term of a definition list (an option, say)
 //!   - bold text (commands, options) is green, italic text (arguments) cyan
-//!   - inline code is magenta, links are underlined blue
+//!   - code, inline or a block, is green like commands; links are underlined blue
 //!   - page references such as `printf(3)` are bold magenta
 //!
 //! The input is whatever `toTextAlloc` wrote with `.color = true`; escape
@@ -110,9 +112,7 @@ fn styleFor(a: Attr, role: Role) Style {
     // One foreground color, strongest meaning first.
     if (a.link) {
         s.add("34");
-    } else if (a.code) {
-        s.add("35");
-    } else if (a.bold) {
+    } else if (a.bold or a.code) {
         s.add("32");
     } else if (a.italic) {
         s.add("36");
@@ -187,6 +187,33 @@ fn isHeading(line: []const u8, start: Attr) bool {
     return seen;
 }
 
+/// True when the line shows nothing but blanks.
+fn isBlank(line: []const u8) bool {
+    var lx: Lexer = .{ .line = line };
+    while (lx.next()) |tok| switch (tok) {
+        .sgr, .other => {},
+        .text => |t| if (std.mem.indexOfNone(u8, t, " \t") != null) return false,
+    };
+    return true;
+}
+
+/// True when the run of heading-like lines at the start of `rest` ends in a
+/// blank line or with the text. A long heading wraps into such a run.
+fn blankFollows(rest: []const u8, start: Attr) bool {
+    var attr = start;
+    var lines = std.mem.splitScalar(u8, rest, '\n');
+    while (lines.next()) |line| {
+        if (isBlank(line)) return true;
+        if (!isHeading(line, attr)) return false;
+        var lx: Lexer = .{ .line = line };
+        while (lx.next()) |tok| switch (tok) {
+            .sgr => |p| attr.apply(p),
+            .other, .text => {},
+        };
+    }
+    return true;
+}
+
 /// Length of a page reference `name(1)` that ends the slice, or 0.
 fn refStart(t: []const u8, from: usize) ?struct { start: usize, end: usize } {
     var i = from;
@@ -242,9 +269,17 @@ const Writer = struct {
     }
 };
 
+pub const Options = struct {
+    /// Every heading is followed by a blank line (Markdown pages; man pages
+    /// set their text directly under a heading).
+    spaced_headings: bool = false,
+    /// Blanks put before every line that is neither a heading nor empty.
+    indent: usize = 0,
+};
+
 /// Restyles `text`, which holds md-zig's colored output. The caller owns the
 /// result.
-pub fn apply(gpa: Allocator, text: []const u8) Allocator.Error![]u8 {
+pub fn apply(gpa: Allocator, text: []const u8, options: Options) Allocator.Error![]u8 {
     var w: Writer = .{ .gpa = gpa };
     errdefer w.out.deinit(gpa);
     try w.out.ensureTotalCapacity(gpa, text.len + text.len / 4);
@@ -259,7 +294,12 @@ pub fn apply(gpa: Allocator, text: []const u8) Allocator.Error![]u8 {
         }
         first = false;
 
-        const heading = isHeading(line, attr);
+        const heading = isHeading(line, attr) and
+            (!options.spaced_headings or blankFollows(text[lines.index orelse text.len..], attr));
+        if (!heading and !isBlank(line)) {
+            try w.setStyle(.{});
+            try w.out.appendNTimes(gpa, ' ', options.indent);
+        }
         var lx: Lexer = .{ .line = line };
         // True while the text just written was bold, for `name(1)` tails.
         var after_bold = false;
@@ -297,28 +337,42 @@ pub fn apply(gpa: Allocator, text: []const u8) Allocator.Error![]u8 {
 
 test "headings, options and arguments get their colors" {
     const t = std.testing;
-    const out = try apply(t.allocator, "\x1b[0m\x1b[1mNAME\x1b[0m\x1b[0m\n  \x1b[0m\x1b[1m-a\x1b[0m \x1b[3mFILE\x1b[0m\n");
+    const out = try apply(t.allocator, "\x1b[0m\x1b[1mNAME\x1b[0m\x1b[0m\n  \x1b[0m\x1b[1m-a\x1b[0m \x1b[3mFILE\x1b[0m\n", .{});
     defer t.allocator.free(out);
     try t.expectEqualStrings("\x1b[1;33mNAME\x1b[0m\n  \x1b[1;32m-a\x1b[0m \x1b[3;36mFILE\x1b[0m\n", out);
 }
 
 test "page references are recognised, also after a bold name" {
     const t = std.testing;
-    const out = try apply(t.allocator, "see printf(3) and \x1b[1mls\x1b[0m(1).\n");
+    const out = try apply(t.allocator, "see printf(3) and \x1b[1mls\x1b[0m(1).\n", .{});
     defer t.allocator.free(out);
     try t.expectEqualStrings("see \x1b[1;35mprintf(3)\x1b[0m and \x1b[1;32mls(1)\x1b[0m.\n", out);
 }
 
 test "a paragraph that starts in bold is not a heading" {
     const t = std.testing;
-    const out = try apply(t.allocator, "\x1b[1mNote\x1b[0m: more text\n");
+    const out = try apply(t.allocator, "\x1b[1mNote\x1b[0m: more text\n", .{});
     defer t.allocator.free(out);
     try t.expectEqualStrings("\x1b[1;32mNote\x1b[0m: more text\n", out);
 }
 
 test "plain text and other escapes pass through" {
     const t = std.testing;
-    const out = try apply(t.allocator, "just text\n\x1b[2Kx\n");
+    const out = try apply(t.allocator, "just text\n\x1b[2Kx\n", .{});
     defer t.allocator.free(out);
     try t.expectEqualStrings("just text\n\x1b[2Kx\n", out);
+}
+
+test "in Markdown a definition term is not a heading" {
+    const t = std.testing;
+    const out = try apply(t.allocator, "\x1b[1mOPTIONS\x1b[0m\n\n\x1b[1m\x1b[36m-a\x1b[0m\n    all\n", .{ .spaced_headings = true });
+    defer t.allocator.free(out);
+    try t.expectEqualStrings("\x1b[1;33mOPTIONS\x1b[0m\n\n\x1b[1;32m-a\x1b[0m\n    all\n", out);
+}
+
+test "body text is indented under headings" {
+    const t = std.testing;
+    const out = try apply(t.allocator, "\x1b[1mNAME\x1b[0m\n\ntext\n", .{ .spaced_headings = true, .indent = 2 });
+    defer t.allocator.free(out);
+    try t.expectEqualStrings("\x1b[1;33mNAME\x1b[0m\n\n  text\n", out);
 }

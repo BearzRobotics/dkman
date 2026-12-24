@@ -52,8 +52,11 @@ pub fn render(gpa: Allocator, format: Format, content: []const u8, options: Opti
     // Always drawn with styles, which keeps headings and emphasis free of
     // Markdown markers; without color the escape sequences are removed again,
     // leaving plain text like groff's `nroff -man | col -b`.
+    // Markdown has no indentation of its own: its text is set in under the
+    // headings as in a manual page, where the width leaves room for that.
+    const indent: usize = if (format == .markdown and options.width >= 40) 7 else 0;
     const body = try doc.toTextAlloc(gpa, .{
-        .width = options.width,
+        .width = options.width - indent,
         .color = true,
         .unicode = !options.ascii,
         .justify = options.justify and (format == .man or format == .mdoc),
@@ -71,8 +74,10 @@ pub fn render(gpa: Allocator, format: Format, content: []const u8, options: Opti
     const drawn = framed orelse body;
     const text = if (options.ascii) try asciify(gpa, drawn) else drawn;
     defer if (options.ascii) gpa.free(text);
-    if (!options.color) return stripEscapes(gpa, text);
-    return theme.apply(gpa, text);
+    const themed = try theme.apply(gpa, text, .{ .spaced_headings = format == .markdown, .indent = indent });
+    if (options.color) return themed;
+    defer gpa.free(themed);
+    return stripEscapes(gpa, themed);
 }
 
 // ---------------------------------------------------------- page header, footer

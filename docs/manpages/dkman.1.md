@@ -21,6 +21,8 @@ from the file name and content, and shows the result through a pager. Pages may
 be compressed with gzip, xz, zstd, bzip2 or lzma; all are decoded by dkman itself. Markdown documents
 (`NAME.SECTION.md`) are found like any other page, so a project can install its
 own documentation next to the system's.
+In a Markdown page, text is indented 7 columns under the headings, as in a manual
+page (not when `--width` is below 40).
 
 Classic man(7) and mdoc(7) pages are read by gtroff-zig and drawn with the same
 renderer as Markdown. Section bodies are indented like groff's terminal output,
@@ -119,7 +121,7 @@ and a leading section operand (`dkman 3 printf`) select a section.
 
 `--color`, `--no-color`
 : Pages are shown in color on a terminal (headings yellow, options and commands
-  green, arguments cyan, code magenta, page references bold magenta). `--color`
+  green, arguments cyan, code green, page references bold magenta). `--color`
   forces it; `--no-color` turns it off. It is also off when standard output is
   not a terminal, `NO_COLOR` is set to a non-empty value, or `TERM` is `dumb`. Without color the
   text is plain, as with man(1).
