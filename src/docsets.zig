@@ -12,6 +12,9 @@
 //! `wsl`, `win32` API reference, `winguide` Win32 and COM guides.
 
 const std = @import("std");
+
+/// The file that marks a folder as a downloaded documentation set.
+pub const manifest_name = "dkman-set";
 const Allocator = std.mem.Allocator;
 
 pub const Naming = enum {

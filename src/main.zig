@@ -27,7 +27,7 @@ const usage =
     \\    dkman -f NAME...                    one line per page called NAME (whatis)
     \\    dkman -k WORD...                    pages matching a word (apropos)
     \\    dkman -K WORD...                    pages whose text contains the words
-    \\    dkman -b [WORD]                     browse: search box and preview
+    \\    dkman -b [DIR] [WORD]               browse: search box and preview
     \\    dkman --list-docs | --fetch-docs SET... | --update-index
     \\
     \\ARGUMENTS:
@@ -709,7 +709,9 @@ fn suggestNames(ctx: Ctx, name: []const u8) !void {
 }
 
 fn loadIndex(ctx: Ctx, force: bool) ![]whatis.Entry {
-    const loaded = try whatis.load(ctx.gpa, ctx.arena, ctx.io, ctx.dirs, ctx.loose, ctx.cache_files, force, "dkman: building the page index (first use, or the manual directories changed)...\n");
+    // Without cache files (`-b DIR`) there is nothing to announce: the folder is read each time.
+    const notice: ?[]const u8 = if (ctx.cache_files.len == 0) null else "dkman: building the page index (first use, or the manual directories changed)...\n";
+    const loaded = try whatis.load(ctx.gpa, ctx.arena, ctx.io, ctx.dirs, ctx.loose, ctx.cache_files, force, notice);
     return loaded.entries;
 }
 
@@ -796,10 +798,49 @@ fn runUpdate(ctx: Ctx, cfg: Config) !u8 {
     return 0;
 }
 
-fn runBrowse(ctx: Ctx, cfg: Config) !u8 {
+/// True when a word after `-b` names a folder to browse, not text to search
+/// for: it is `.`, `..` or has a path separator.
+fn looksLikePath(word: []const u8) bool {
+    if (std.mem.eql(u8, word, ".") or std.mem.eql(u8, word, "..")) return true;
+    if (builtin.os.tag == .windows and std.mem.indexOfScalar(u8, word, '\\') != null) return true;
+    return std.mem.indexOfScalar(u8, word, '/') != null;
+}
+
+/// `-b DIR`: the context narrowed to that folder (its `manN` directories and
+/// loose pages). No cache files, so the index stays in memory.
+fn browseFolder(ctx: Ctx, path: []const u8) !Ctx {
+    var narrowed = ctx;
+    const dirs = try ctx.arena.alloc([]const u8, 1);
+    dirs[0] = path;
+    narrowed.dirs = dirs;
+    narrowed.base_dirs = dirs;
+    narrowed.loose = .{ .root = path };
+    narrowed.cache_files = &.{};
+    return narrowed;
+}
+
+fn runBrowse(all: Ctx, all_cfg: Config) !u8 {
+    var ctx = all;
+    var cfg = all_cfg;
+    if (cfg.words.len > 0 and looksLikePath(cfg.words[0])) {
+        var folder = Io.Dir.cwd().openDir(ctx.io, cfg.words[0], .{}) catch |err| {
+            try diag(ctx.io, "dkman: cannot browse {s}: {s}\n", .{ cfg.words[0], @errorName(err) });
+            return exit_not_found;
+        };
+        folder.close(ctx.io);
+        ctx = try browseFolder(ctx, cfg.words[0]);
+        cfg.words = cfg.words[1..];
+    }
     var page_list: std.ArrayList(paths.Page) = .empty;
     try page_list.appendSlice(ctx.arena, try paths.scan(ctx.arena, ctx.io, ctx.dirs, null, null, false));
-    if (ctx.loose) |l| try page_list.appendSlice(ctx.arena, try paths.scanLoose(ctx.arena, ctx.io, l.root, l.skip));
+    if (ctx.loose) |l| {
+        // A man page below `manN` is found by both scans.
+        var listed: std.StringHashMapUnmanaged(void) = .empty;
+        for (page_list.items) |p| try listed.put(ctx.arena, p.path, {});
+        for (try paths.scanLoose(ctx.arena, ctx.io, l.root, l.skip)) |p| {
+            if (!listed.contains(p.path)) try page_list.append(ctx.arena, p);
+        }
+    }
     const pages = page_list.items;
     if (pages.len == 0) {
         try diag(ctx.io, "dkman: no manual pages found in the search path\n", .{});
@@ -1067,6 +1108,7 @@ test {
     _ = @import("docsets.zig");
     _ = @import("fetch.zig");
     _ = @import("console.zig");
+    _ = @import("escape.zig");
 }
 
 test "argument parsing" {
@@ -1166,4 +1208,11 @@ test "a page name that looks like a section is a page name" {
     try std.testing.expect(!isSection("nice"));
     try std.testing.expect(!isSection("less"));
     try std.testing.expect(!isSection("last"));
+}
+
+test "a word after -b is a folder only when written as a path" {
+    try std.testing.expect(looksLikePath("./docs"));
+    try std.testing.expect(looksLikePath("."));
+    try std.testing.expect(looksLikePath("/usr/share/man"));
+    try std.testing.expect(!looksLikePath("printf"));
 }

@@ -176,7 +176,7 @@ fn holdsSets(io: Io, dir_path: []const u8) bool {
     var buf: [std.fs.max_path_bytes]u8 = undefined;
     while (it.next(io) catch null) |e| {
         if (e.kind != .directory or e.name[0] == '.') continue;
-        const manifest = std.fmt.bufPrint(&buf, "{s}{c}{s}", .{ e.name, std.fs.path.sep, @import("fetch.zig").manifest_name }) catch continue;
+        const manifest = std.fmt.bufPrint(&buf, "{s}{c}{s}", .{ e.name, std.fs.path.sep, @import("docsets.zig").manifest_name }) catch continue;
         _ = dir.statFile(io, manifest, .{}) catch continue;
         return true;
     }
@@ -199,7 +199,7 @@ pub fn docDirs(arena: Allocator, io: Io, env: *const Env, override: ?[]const u8)
         if (e.kind != .directory or e.name[0] == '.') continue;
         // Only sets dkman installed: the directory may hold the user's own
         // documents beside them.
-        const manifest = try std.fs.path.join(arena, &.{ e.name, @import("fetch.zig").manifest_name });
+        const manifest = try std.fs.path.join(arena, &.{ e.name, @import("docsets.zig").manifest_name });
         _ = dir.statFile(io, manifest, .{}) catch continue;
         try out.append(arena, try std.fs.path.join(arena, &.{ root, e.name }));
     }

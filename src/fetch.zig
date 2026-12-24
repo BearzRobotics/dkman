@@ -18,7 +18,7 @@ const console = @import("console.zig");
 /// Largest page kept; the biggest in these repositories is far below this.
 const max_page_bytes: u64 = 8 * 1024 * 1024;
 
-pub const manifest_name = "dkman-set";
+pub const manifest_name = docsets.manifest_name;
 
 /// What an installed set says about itself (the `dkman-set` file).
 pub const Info = struct {

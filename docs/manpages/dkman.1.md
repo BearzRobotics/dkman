@@ -89,7 +89,7 @@ and a leading section operand (`dkman 3 printf`) select a section.
 `-K`, `--global-apropos WORD...`
 : List pages whose text contains all of the words. Reads every page: slow.
 
-`-b`, `--browse [WORD]`
+`-b`, `--browse [DIR] [WORD]`
 : Browse pages. The search box and the matching pages are on the left, a
   preview of the selected page is on the right, headed by the page's name,
   description and path. WORD is the first search text. Several words must all
@@ -98,6 +98,11 @@ and a leading section operand (`dkman 3 printf`) select a section.
   index of `-f`/`-k`, built on first use. Keys: `Up`/`Down` (`Ctrl-P`/`Ctrl-N`) select,
   `PgUp`/`PgDn` scroll the preview, `Home`/`End` jump in it, `Enter` opens the
   page in the pager and returns here afterwards, `Esc` or `Ctrl-C` leaves.
+  When the first word is written as a path (`.`, `..`, or with a `/`), only that
+  folder is browsed: its `manN` directories and every Markdown file or man page
+  below it, without the system's pages. Its index is kept in memory and no cache
+  file is written. A folder that cannot be opened is an error (status 16).
+  `dkman -b ./docs` browses `docs`; `dkman -b docs` searches for the word.
   Needs a terminal.
 
 `-M`, `--manpath PATH`

@@ -295,7 +295,7 @@ pub fn apply(gpa: Allocator, text: []const u8, options: Options) Allocator.Error
         first = false;
 
         const heading = isHeading(line, attr) and
-            (!options.spaced_headings or blankFollows(text[lines.index orelse text.len..], attr));
+            (!options.spaced_headings or blankFollows(text[lines.index orelse text.len ..], attr));
         if (!heading and !isBlank(line)) {
             try w.setStyle(.{});
             try w.out.appendNTimes(gpa, ' ', options.indent);

@@ -154,7 +154,7 @@ pub fn scanLoose(arena: Allocator, io: Io, root: []const u8, skip: []const []con
             if (entry.dir.openDir(io, entry.basename, .{})) |sub_dir| {
                 var sub = sub_dir;
                 defer sub.close(io);
-                if (sub.statFile(io, @import("fetch.zig").manifest_name, .{})) |_| continue else |_| {}
+                if (sub.statFile(io, @import("docsets.zig").manifest_name, .{})) |_| continue else |_| {}
             } else |_| continue;
             walker.enter(io, entry) catch {};
             continue;

@@ -472,7 +472,7 @@ const set_index_version = "1";
 fn isDocSet(io: Io, dir: []const u8) bool {
     var d = Io.Dir.cwd().openDir(io, dir, .{}) catch return false;
     defer d.close(io);
-    _ = d.statFile(io, @import("fetch.zig").manifest_name, .{}) catch return false;
+    _ = d.statFile(io, @import("docsets.zig").manifest_name, .{}) catch return false;
     return true;
 }
 
@@ -648,7 +648,7 @@ pub fn load(gpa: Allocator, arena: Allocator, io: Io, dirs: []const []const u8, 
         if (std.fs.path.dirname(cf)) |d| Io.Dir.cwd().createDirPath(io, d) catch continue;
         // Written under another name first, so a reader never sees half a file.
         // The name is different for each run (the address varies), so two runs never write the same file.
-        const tmp = try std.fmt.allocPrint(arena, "{s}.tmp{x}-{x}", .{ cf, print, @intFromPtr(data.ptr) }); 
+        const tmp = try std.fmt.allocPrint(arena, "{s}.tmp{x}-{x}", .{ cf, print, @intFromPtr(data.ptr) });
         Io.Dir.cwd().writeFile(io, .{ .sub_path = tmp, .data = data }) catch continue;
         Io.Dir.rename(Io.Dir.cwd(), tmp, Io.Dir.cwd(), cf, io) catch {
             Io.Dir.cwd().deleteFile(io, tmp) catch {};

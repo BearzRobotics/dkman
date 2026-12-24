@@ -318,7 +318,7 @@ pub fn sanitizePlain(gpa: Allocator, text: []const u8) Allocator.Error![]u8 {
     while (i < text.len) {
         const c = text[i];
         if (c == 0x1b) {
-            const n = @import("tui.zig").escapeLength(text[i..]);
+            const n = @import("escape.zig").escapeLength(text[i..]);
             if (n > 2 and text[i + 1] == '[' and text[i + n - 1] == 'm') out.appendSliceAssumeCapacity(text[i .. i + n]);
             i += n;
             continue;
