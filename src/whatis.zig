@@ -719,8 +719,8 @@ pub fn listing(gpa: Allocator, entries: []const Entry, width: usize) Allocator.E
 pub const Mode = enum {
     /// The whole name (or, for descriptions, a whole word) is equal.
     exact,
-    /// A regular expression (regex-zig, POSIX extended syntax) found anywhere. A word that is
-    /// not a valid expression is searched for literally.
+    /// A regular expression (regex-zig, POSIX extended syntax) found anywhere. The command line
+    /// rejects an invalid one (`validPattern`); `Matcher` itself searches for it literally.
     regex,
     /// A shell wildcard matching the whole name (or a whole word).
     wildcard,
@@ -760,7 +760,7 @@ pub const Matcher = struct {
             const re = try arena.create(regex.Regex);
             if (regex.Regex.compile(arena, word, .{ .dialect = .posix_ere, .ignore_case = true }, null)) |compiled| {
                 re.* = compiled;
-                // regex-zig 0.3 may give up building its matcher; search literally then.
+                // regex-zig may give up building its matcher; search literally then.
                 m.searcher = re.searcher(arena) catch |err| switch (err) {
                     error.OutOfMemory => return error.OutOfMemory,
                     else => null,

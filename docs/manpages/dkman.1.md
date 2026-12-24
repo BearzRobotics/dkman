@@ -73,7 +73,7 @@ and a leading section operand (`dkman 3 printf`) select a section.
 `-k`, `--apropos WORD...`
 : List pages whose name or description matches any of the words, ignoring case.
   Each word is a regular expression (`-r`, the default). A word that is not a
-  valid expression is searched for as text.
+  valid expression is reported as an error.
 
 `-l`, `--long` (as `whatis` or `apropos`)
 : Do not cut lines to the width. Under the plain `dkman` name, `-l` is
